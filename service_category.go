@@ -4,11 +4,11 @@ import "fmt"
 
 type ServiceCategoryAPI struct {
 	client    *YClients
-	companyID int
+	companyID int64
 }
 
 // NewServiceCategoryAPI creates a new NewServiceCategoryAPI instance
-func (c *YClients) NewServiceCategoryAPI(companyID int) *ServiceCategoryAPI {
+func (c *YClients) NewServiceCategoryAPI(companyID int64) *ServiceCategoryAPI {
 	return &ServiceCategoryAPI{
 		client:    c,
 		companyID: companyID,
@@ -16,19 +16,19 @@ func (c *YClients) NewServiceCategoryAPI(companyID int) *ServiceCategoryAPI {
 }
 
 type NewServiceCategory struct {
-	Title  string `json:"title"`
-	APIID  string `json:"api_id"`
-	Weight int    `json:"weight"`
-	Staff  []int  `json:"staff"`
+	Title  string  `json:"title"`
+	APIID  string  `json:"api_id"`
+	Weight int     `json:"weight"`
+	Staff  []int64 `json:"staff"`
 }
 
 type ServiceCategory struct {
-	ID             int    `json:"id"`
-	SalonServiceID int    `json:"salon_service_id"`
-	Title          string `json:"title"`
-	APIID          string `json:"api_id"`
-	Weight         int    `json:"weight"`
-	Staff          []int  `json:"staff"`
+	ID             int64   `json:"id"`
+	SalonServiceID int64   `json:"salon_service_id"`
+	Title          string  `json:"title"`
+	APIID          string  `json:"api_id"`
+	Weight         int     `json:"weight"`
+	Staff          []int64 `json:"staff"`
 }
 
 func (c *ServiceCategoryAPI) Add(service *NewServiceCategory) (*ServiceCategory, error) {
@@ -39,7 +39,7 @@ func (c *ServiceCategoryAPI) Add(service *NewServiceCategory) (*ServiceCategory,
 	return resp, nil
 }
 
-func (c *ServiceCategoryAPI) GetByID(id int) ([]*Service, error) {
+func (c *ServiceCategoryAPI) GetByID(id int64) ([]*Service, error) {
 	resp := make([]*Service, 0)
 	if err := c.client.SendRequest(fmt.Sprintf("%s/service_category/%d/%d", apiVersionEndpoint, c.companyID, id), "GET", nil, nil, &resp, nil); err != nil {
 		return nil, err
@@ -48,14 +48,14 @@ func (c *ServiceCategoryAPI) GetByID(id int) ([]*Service, error) {
 }
 
 type UpdateServiceCategory struct {
-	Title  string `json:"title"`
-	APIID  string `json:"api_id"`
-	Weight int    `json:"weight"`
-	Staff  []int  `json:"staff"`
+	Title  string  `json:"title"`
+	APIID  string  `json:"api_id"`
+	Weight int     `json:"weight"`
+	Staff  []int64 `json:"staff"`
 }
 
 // Update modifies the existing service.
-func (c *ServiceCategoryAPI) Update(id int, service *UpdateService) (*ServiceCategory, error) {
+func (c *ServiceCategoryAPI) Update(id int64, service *UpdateServiceCategory) (*ServiceCategory, error) {
 	resp := &ServiceCategory{}
 	if err := c.client.SendRequest(fmt.Sprintf("%s/services/%d", apiVersionEndpoint, id), "PUT", nil, service, &resp, nil); err != nil {
 		return nil, err
@@ -64,12 +64,12 @@ func (c *ServiceCategoryAPI) Update(id int, service *UpdateService) (*ServiceCat
 }
 
 type ServiceCategoryFilter struct {
-	StaffID []int `json:"staff_id"`
+	StaffID []int64 `json:"staff_id"`
 }
 
 // GetList retrieves all companies collection.
-func (c *ServiceCategoryAPI) GetList(categoryID *int, filter *ServiceCategoryFilter) ([]*Company, error) {
-	resp := make([]*Company, 0)
+func (c *ServiceCategoryAPI) GetList(categoryID *int64, filter *ServiceCategoryFilter) ([]*ServiceCategory, error) {
+	resp := make([]*ServiceCategory, 0)
 	id := ""
 	if categoryID != nil {
 		id = fmt.Sprintf("%d", *categoryID)

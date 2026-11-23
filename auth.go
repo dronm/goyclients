@@ -3,7 +3,7 @@ package goyclients
 var authEndpoint = apiVersionEndpoint + "/auth"
 
 type User struct {
-	ID               int    `json:"id"`
+	ID               int64    `json:"id"`
 	UserToken        string `json:"user_token"`
 	Name             string `json:"name"`
 	Phone            string `json:"phone"`

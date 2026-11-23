@@ -93,8 +93,8 @@ func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url
 	}
 
 	if IsDebug {
-		fmt.Println("[DEBUG] method:",rMethod)
-		fmt.Println("[DEBUG] URL:",u.String())
+		fmt.Println("[DEBUG] method:", rMethod)
+		fmt.Println("[DEBUG] URL:", u.String())
 	}
 
 	req, err := http.NewRequest(rMethod, u.String(), reqBody)
@@ -111,9 +111,9 @@ func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url
 		}
 	}
 
-	if IsDebug {
-		fmt.Println("[DEBUG] auth:", auth)
-	}
+	// if IsDebug {
+	// 	fmt.Println("[DEBUG] auth:", auth)
+	// }
 
 	req.Header.Set("Authorization", auth)
 	req.Header.Set("Accept", apiVersion)
@@ -133,9 +133,9 @@ func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url
 		return err
 	}
 
-	if IsDebug {
-	fmt.Println("[DEBUG] http response:", string(body))
-	}
+	// if IsDebug {
+	// 	fmt.Println("[DEBUG] http response:", string(body))
+	// }
 
 	r := Response{}
 	if err := json.Unmarshal(body, &r); err != nil {

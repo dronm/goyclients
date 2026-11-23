@@ -19,25 +19,25 @@ type BookRecord struct {
 }
 
 type BookRecordAppointment struct {
-	ID       int `json:"id"` // required
+	ID       int64 `json:"id"` // required
 	Services []struct {
 		ID           int    `json:"id"`
 		Title        string `json:"title"`
 		Amount       int    `json:"amount"`        // Количество заказанных услуг
 		SeanceLength int    `json:"seance_length"` // Длительность оказания услуги в секундах (только если задан фильтр по сотрудникуДлительность оказания услуги в секундах (только если задан фильтр по сотруднику))
 	} `json:"services,omitempty"` // optional
-	StaffID      int            `json:"staff_id"`                // required (0 = any)
+	StaffID      int64          `json:"staff_id"`                // required (0 = any)
 	DateTime     time.Time      `json:"datetime"`                // required (ISO8601)
 	CustomFields map[string]any `json:"custom_fields,omitempty"` // optional
 }
 
 type AddedBookRecord struct {
-	ID         int    `json:"id"`
-	RecordID   int    `json:"record_id"`
+	ID         int64  `json:"id"`
+	RecordID   int64  `json:"record_id"`
 	RecordHash string `json:"record_hash"`
 }
 
-func (c *YClients) AddBookRecord(companyID int, record *BookRecord) ([]*AddedBookRecord, error) {
+func (c *YClients) AddBookRecord(companyID int64, record *BookRecord) ([]*AddedBookRecord, error) {
 	resp := make([]*AddedBookRecord, 0)
 	if err := c.SendRequest(fmt.Sprintf("%s/book_record/%d", apiVersionEndpoint, companyID), "POST", nil, record, &resp, nil); err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (c *YClients) AddBookRecord(companyID int, record *BookRecord) ([]*AddedBoo
 
 // BookedRecord is a response structure
 type BookedRecord struct {
-	ID       int `json:"id"`
+	ID       int64 `json:"id"`
 	Services []struct {
 		ID           int    `json:"id"`
 		Title        string `json:"title"`
@@ -55,11 +55,11 @@ type BookedRecord struct {
 		SeanceLength int    `json:"seance_length"` // Длительность оказания услуги в секундах (только если задан фильтр по сотрудникуДлительность оказания услуги в секундах (только если задан фильтр по сотруднику))
 	}
 	Company struct {
-		ID                         int      `json:"id"`
+		ID                         int64      `json:"id"`
 		Title                      string   `json:"title"`
-		CountryID                  int      `json:"country_id"`
+		CountryID                  int64      `json:"country_id"`
 		Country                    string   `json:"country"`
-		CityID                     int      `json:"city_id"`
+		CityID                     int64      `json:"city_id"`
 		City                       string   `json:"city"`
 		Phone                      string   `json:"phone"`
 		Phones                     []string `json:"phones"`
@@ -96,7 +96,7 @@ type BookedRecord struct {
 
 // BookRecordByID reads existing book record
 // Получить запись на сеанс
-func (c *YClients) BookRecordByID(companyID int, recordID int) (*BookedRecord, error) {
+func (c *YClients) BookRecordByID(companyID int64, recordID int64) (*BookedRecord, error) {
 	resp := BookedRecord{}
 	if err := c.SendRequest(fmt.Sprintf("%s/book_record/%d/%d", apiVersionEndpoint, companyID, recordID), "GET", nil, nil, &resp, nil); err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func (c *YClients) BookRecordByID(companyID int, recordID int) (*BookedRecord, e
 	return &resp, nil
 }
 
-func (c *YClients) BookRecordByHash(companyID int, recordHash string) (*BookedRecord, error) {
+func (c *YClients) BookRecordByHash(companyID int64, recordHash string) (*BookedRecord, error) {
 	resp := BookedRecord{}
 	if err := c.SendRequest(fmt.Sprintf("%s/book_record/%d/%s", apiVersionEndpoint, companyID, recordHash), "GET", nil, nil, &resp, nil); err != nil {
 		return nil, err
@@ -113,8 +113,8 @@ func (c *YClients) BookRecordByHash(companyID int, recordHash string) (*BookedRe
 }
 
 type AddedRecord struct {
-	ID         int    `json:"id"`          // ID записи переданный в запросе в appontments
-	RecordID   int    `json:"record_id"`   // ID записи в системе yclients. Используется для удаления записи
+	ID         int64    `json:"id"`          // ID записи переданный в запросе в appontments
+	RecordID   int64    `json:"record_id"`   // ID записи в системе yclients. Используется для удаления записи
 	RecordHash string `json:"record_hash"` // HASH записи в системе yclients. Используется для удаления записи неавторизованным пользователем сразу после бронирования
 }
 
@@ -123,9 +123,9 @@ type NewBookRecord struct {
 	FullName     string `json:"fullname"` // Имя клиента
 	Email        string `json:"email"`    // Почтовый адрес клиента
 	Appointments []struct {
-		ID           int               `json:"id"`
-		Services     []int             `json:"services,omitempty"`
-		StaffID      int               `json:"staff_id"`
+		ID           int64               `json:"id"`
+		Services     []int64             `json:"services,omitempty"`
+		StaffID      int64               `json:"staff_id"`
 		DateTime     time.Time         `json:"datetime"`
 		CustomFields map[string]string `json:"custom_fields,omitempty"`
 	} `json:"appointments"` // Параметры записи (услуги, специалисты...)
@@ -137,7 +137,7 @@ type NewBookRecord struct {
 	CustomFields  map[string]string `json:"custom_fields,omitempty"`   // Значения дополнительных полей карточки клиента, которые сохраняются вместе с записью
 }
 
-func (c *YClients) BookRecordAdd(companyID int, bookRecord *NewBookRecord) (*AddedRecord, error) {
+func (c *YClients) BookRecordAdd(companyID int64, bookRecord *NewBookRecord) (*AddedRecord, error) {
 	resp := AddedRecord{}
 	if err := c.SendRequest(fmt.Sprintf("%s/book_record/%d", apiVersionEndpoint, companyID), "POST", nil, bookRecord, &resp, nil); err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ type BookRecordNewDate struct {
 	Comment  string    `json:"comment"`
 }
 
-func (c *YClients) BookRecordPostpone(companyID int, bookRecordID int, newDate BookRecordNewDate) (*BookRecord, error) {
+func (c *YClients) BookRecordPostpone(companyID int64, bookRecordID int64, newDate BookRecordNewDate) (*BookRecord, error) {
 	resp := BookRecord{}
 	if err := c.SendRequest(fmt.Sprintf("%s/book_record/%d", apiVersionEndpoint, companyID), "PUT", nil, newDate, &resp, nil); err != nil {
 		return nil, err

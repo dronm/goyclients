@@ -1,3 +1,5 @@
+//go:build integration
+
 package goyclients
 
 import (
@@ -44,8 +46,17 @@ func loadDotEnv(path string) error {
 	return scanner.Err()
 }
 
+func parseDateFromEnv(t *testing.T, envName string) APIDate {
+	filterDateFromStr := os.Getenv(envName)
+	d, err := time.Parse("2006-01-02", filterDateFromStr)
+	if err != nil {
+		t.Fatalf("time.Parse(): %v", err)
+	}
+	return APIDate(d)
+}
+
 func TestMain(m *testing.M) {
-	if err := loadDotEnv(".env"); err != nil {
+	if err := loadDotEnv(".env"); err != nil && !os.IsNotExist(err) {
 		fmt.Printf("loadDotEnv():%v\n", err)
 		os.Exit(m.Run())
 	}
@@ -56,7 +67,7 @@ func TestMain(m *testing.M) {
 	}
 
 	IsDebug = true
-	testClient = NewYClients(
+	candidate := NewYClients(
 		partnerToken,
 		&http.Client{Timeout: 10 * time.Second},
 	)
@@ -73,21 +84,30 @@ func TestMain(m *testing.M) {
 	}
 
 	auth := Auth{Login: login, Password: password}
-	err := testClient.Auth(&auth)
+	err := candidate.Auth(&auth)
 	if err != nil {
 		fmt.Printf("auth():%v\n", err)
 		os.Exit(m.Run())
 	}
 
-	if testClient.User.UserToken == "" {
+	if candidate.User.UserToken == "" {
 		fmt.Printf("user token not received\n")
 		os.Exit(m.Run())
 	}
 
+	testClient = candidate
 	os.Exit(m.Run())
 }
 
+func requireIntegrationClient(t *testing.T) {
+	t.Helper()
+	if testClient == nil {
+		t.Skip("integration credentials were not configured or authentication did not succeed")
+	}
+}
+
 func TestIntegration_MyCompanies(t *testing.T) {
+	requireIntegrationClient(t)
 	companyAPI := testClient.NewCompanyAPI()
 
 	filter := CompanyFilter{My: 1}
@@ -105,6 +125,7 @@ func TestIntegration_MyCompanies(t *testing.T) {
 }
 
 func TestIntegration_CompaniesList(t *testing.T) {
+	requireIntegrationClient(t)
 	companyAPI := testClient.NewCompanyAPI()
 
 	companies, err := companyAPI.GetList(nil)
@@ -120,6 +141,7 @@ func TestIntegration_CompaniesList(t *testing.T) {
 }
 
 func TestIntegration_City(t *testing.T) {
+	requireIntegrationClient(t)
 	data, err := testClient.Cities(nil)
 	if err != nil {
 		t.Fatalf("real API error: %v", err)
@@ -133,8 +155,9 @@ func TestIntegration_City(t *testing.T) {
 }
 
 func TestIntegration_StaffAll(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
@@ -151,13 +174,14 @@ func TestIntegration_StaffAll(t *testing.T) {
 }
 
 func TestIntegration_StaffOne(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 	staffIDStr := os.Getenv("STAFF_ID")
-	staffID, err := strconv.Atoi(staffIDStr)
+	staffID, err := strconv.ParseInt(staffIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert staff ID to int")
 	}
@@ -172,13 +196,21 @@ func TestIntegration_StaffOne(t *testing.T) {
 }
 
 func TestIntegration_FinTransaction(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 
-	data, err := testClient.Transactions(compID, nil)
+	filterDateFrom := parseDateFromEnv(t, "DATE_START")
+	filterDateTo := parseDateFromEnv(t, "DATE_END")
+	filter := FinTransactionFilter{
+		StartDate: filterDateFrom,
+		EndDate:   filterDateTo,
+	}
+
+	data, err := testClient.Transactions(compID, filter)
 	if err != nil {
 		t.Fatalf("real API error: %v", err)
 	}
@@ -191,8 +223,9 @@ func TestIntegration_FinTransaction(t *testing.T) {
 }
 
 func TestIntegration_CompanyUsers(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
@@ -210,8 +243,9 @@ func TestIntegration_CompanyUsers(t *testing.T) {
 }
 
 func TestIntegration_GetServices(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
@@ -229,8 +263,9 @@ func TestIntegration_GetServices(t *testing.T) {
 }
 
 func TestIntegration_GetServiceCategories(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
@@ -248,17 +283,18 @@ func TestIntegration_GetServiceCategories(t *testing.T) {
 }
 
 func TestIntegration_GetClients(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 	api := testClient.NewClientAPI(compID)
 	data, err := api.Get(ClientFilter{
-		Page: 1,
-		PageSize: 5,
-		Fields: []string{"id", "name", "phone"},
-		OrderBy: "name",
+		Page:             1,
+		PageSize:         5,
+		Fields:           []ClientField{"id", "name", "phone"},
+		OrderBy:          "name",
 		OrderByDirection: "asc",
 	})
 	if err != nil {
@@ -273,14 +309,15 @@ func TestIntegration_GetClients(t *testing.T) {
 }
 
 func TestIntegration_GetClientByID(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 
 	clIDStr := os.Getenv("CLIENT_ID")
-	clID, err := strconv.Atoi(clIDStr)
+	clID, err := strconv.ParseInt(clIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert client ID to int")
 	}
@@ -295,27 +332,143 @@ func TestIntegration_GetClientByID(t *testing.T) {
 	}
 }
 
-func TestIntegration_GetRecords(t *testing.T) {
+func TestIntegration_GetClientByPhone(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert compony ID to int")
+	}
+
+	clPhone := os.Getenv("CLIENT_PHONE")
+	filterEntry := ClientFilterEntry{
+		Type: ClientFilterTypeQuickSearch,
+		State: ClientFilterEntryState{
+			Value: clPhone,
+		},
+	}
+
+	api := testClient.NewClientAPI(compID)
+	filter := ClientFilter{
+		Fields:  []ClientField{ClientFieldName, ClientFieldEmail},
+		Filters: []ClientFilterEntry{filterEntry},
+	}
+	data, err := api.Get(filter)
+	if err != nil {
+		t.Fatalf("real API error: %v", err)
+	}
+
+	if len(data) == 0 {
+		t.Fatal("expected to return data, got none")
+	}
+}
+
+func TestIntegration_GetRecords(t *testing.T) {
+	requireIntegrationClient(t)
+	compIDStr := os.Getenv("COMPANY_ID")
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 
 	clIDStr := os.Getenv("CLIENT_ID")
-	clID, err := strconv.Atoi(clIDStr)
+	clID, err := strconv.ParseInt(clIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert client ID to int")
 	}
 
+	//filterDateFrom := parseDateFromEnv(t, "DATE_START")
+	//filterDateTo := parseDateFromEnv(t, "DATE_END")
+
 	api := testClient.NewRecordAPI(compID)
-	data, err := api.Get(&RecordFilter{ 
-		Page: 1, 
-		Count: 5, 
+	data, err := api.Get(&RecordFilter{
+		Page:     1,
+		Count:    5,
 		ClientID: clID,
-		// StartDate: APIDate(time.Now()),
+		//StartDate: filterDateFrom,
+		//EndDate: filterDateTo,
 	})
 	// data, err := api.Get(nil)
+	if err != nil {
+		t.Fatalf("real API error: %v", err)
+	}
+
+	// if len(data) == 0 {
+	// 	t.Fatal("expected at least one record, got none")
+	// }
+
+	t.Logf("received %d records", len(data))
+}
+
+func TestIntegration_GetVisit(t *testing.T) {
+	requireIntegrationClient(t)
+	compIDStr := os.Getenv("COMPANY_ID")
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert compony ID to int")
+	}
+
+	vIDStr := os.Getenv("VISIT_ID")
+	vID, err := strconv.ParseInt(vIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert visit ID to int")
+	}
+
+	api := testClient.NewVisitAPI(compID)
+	data, err := api.GetByID(vID)
+	if err != nil {
+		t.Fatalf("real API error: %v", err)
+	}
+
+	if data == nil {
+		t.Fatal("expected visit, got none")
+	}
+}
+
+func TestIntegration_GetClientVisits(t *testing.T) {
+	requireIntegrationClient(t)
+	compIDStr := os.Getenv("COMPANY_ID")
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert compony ID to int")
+	}
+	phone := os.Getenv("CLIENT_PHONE")
+	filterDateFrom := parseDateFromEnv(t, "DATE_START")
+	filterDateTo := parseDateFromEnv(t, "DATE_END")
+	filter := ClientVisitFilter{
+		From:        &filterDateFrom,
+		To:          &filterDateTo,
+		ClientPhone: &phone,
+		//PaymentStatuses: []ClientVisitPaymentStatus{"not_paid", "paid_not_full"},
+	}
+	srv := testClient.NewClientAPI(compID)
+	data, err := srv.GetVisits(filter)
+	if err != nil {
+		t.Fatalf("real API error: %v", err)
+	}
+
+	if len(data.Records) == 0 {
+		t.Fatal("expected at least one record, got none")
+	}
+
+	t.Logf("received %d records", len(data.Records))
+}
+
+func TestIntegration_GetClientLoyaltyCards(t *testing.T) {
+	requireIntegrationClient(t)
+	compIDStr := os.Getenv("COMPANY_ID")
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert compony ID to int")
+	}
+
+	clientIDStr := os.Getenv("CLIENT_ID")
+	clientID, err := strconv.ParseInt(clientIDStr, 10, 64)
+	if err != nil {
+		t.Fatalf("can not convert client ID to int")
+	}
+	srv := testClient.NewClientAPI(compID)
+	data, err := srv.GetLoyaltyCards(clientID)
 	if err != nil {
 		t.Fatalf("real API error: %v", err)
 	}
@@ -325,29 +478,27 @@ func TestIntegration_GetRecords(t *testing.T) {
 	}
 
 	t.Logf("received %d records", len(data))
+	t.Logf("balance %f", data[0].Balance)
 }
 
-func TestIntegration_GetVisit(t *testing.T) {
+func TestIntegration_GetGoodsAll(t *testing.T) {
+	requireIntegrationClient(t)
 	compIDStr := os.Getenv("COMPANY_ID")
-	compID, err := strconv.Atoi(compIDStr)
+	compID, err := strconv.ParseInt(compIDStr, 10, 64)
 	if err != nil {
 		t.Fatalf("can not convert compony ID to int")
 	}
 
-	vIDStr := os.Getenv("VISIT_ID")
-	vID, err := strconv.Atoi(vIDStr)
-	if err != nil {
-		t.Fatalf("can not convert visit ID to int")
-	}
-
-	api := testClient.NewVisitAPI(compID)
-	data, err := api.GetByID(vID)
-	// data, err := api.Get(nil)
+	srv := testClient.NewGoodsAPI(compID)
+	// filter := GoodsFilter{Term: "гель"}
+	data, err := srv.GetAll(nil)
 	if err != nil {
 		t.Fatalf("real API error: %v", err)
 	}
 
-	if data == nil {
-		t.Fatal("expected visit, got none")
+	if len(data) == 0 {
+		t.Fatal("expected at least one record, got none")
 	}
+
+	t.Logf("received %d records", len(data))
 }

@@ -10,20 +10,20 @@ import (
 
 type UserRecordAPI struct {
 	client    *YClients
-	companyID int
+	companyID int64
 }
 
 // NewUserRecordAPI creates a new UserRecordAPI instance
-func (c *YClients) NewUserRecordAPI(companyID int) *UserRecordAPI {
+func (c *YClients) NewUserRecordAPI(companyID int64) *UserRecordAPI {
 	return &UserRecordAPI{
 		client:    c,
 		companyID: companyID,
 	}
 }
 type UserRecord struct {
-	ID       int `json:"id"` // ID записи
+	ID       int64 `json:"id"` // ID записи
 	Services []struct {
-		ID           int     `json:"id"`                      // Идентификатор услуги
+		ID           int64     `json:"id"`                      // Идентификатор услуги
 		Title        string  `json:"title"`                   // Название услуги
 		Cost         float64 `json:"cost"`                    // Стоимость услуги
 		PriceMin     float64 `json:"price_min"`               // Минимальная цена услуги
@@ -33,11 +33,11 @@ type UserRecord struct {
 		SeanceLength int     `json:"seance_length,omitempty"` // Длительность оказания услуги в секундах (только если задан фильтр по сотруднику)
 	} `json:"services"` // Список ID услуг записи
 	Company struct {
-		ID                         int      `json:"id"`                             // Идентификатор компании
+		ID                         int64      `json:"id"`                             // Идентификатор компании
 		Title                      string   `json:"title"`                          // Название компании
-		CountryID                  int      `json:"country_id"`                     // Идентификатор страны, в которой расположена компания
+		CountryID                  int64      `json:"country_id"`                     // Идентификатор страны, в которой расположена компания
 		Country                    string   `json:"country"`                        // Название страны компании
-		CityID                     int      `json:"city_id"`                        // Идентификатор города, в котором расположена компания
+		CityID                     int64      `json:"city_id"`                        // Идентификатор города, в котором расположена компания
 		City                       string   `json:"city"`                           // Название города компании
 		Timezone                   string   `json:"timezone"`                       // Timezone компании
 		Address                    string   `json:"address"`                        // Адрес, по которому расположена компания
@@ -53,7 +53,7 @@ type UserRecord struct {
 		AllowDeleteRecordDelayStep int      `json:"allow_delete_record_delay_step"` // Время, через которое можно удалять запись
 	} `json:"company"` // Параметры компании
 	Staff struct {
-		ID             int             `json:"id"`             // Идентификатор сотрудника
+		ID             int64             `json:"id"`             // Идентификатор сотрудника
 		Name           string          `json:"name"`           // Имя сотрудника
 		Specialization string          `json:"specialization"` // Специализация сотрудника
 		Position       json.RawMessage `json:"position"`       // Должность сотрудника
@@ -82,7 +82,7 @@ type UserRecord struct {
 	ActivityID       *int    `json:"activity_id,omitempty"`       // ID чего групповой записи
 }
 
-func (c *UserRecordAPI) GetByID(recordID int) ([]*UserRecord, error) {
+func (c *UserRecordAPI) GetByID(recordID int64) ([]*UserRecord, error) {
 	resp := make([]*UserRecord, 0)
 	if err := c.client.SendRequest(fmt.Sprintf("%s/user/records/%d", apiVersionEndpoint, recordID), "GET", nil, nil, &resp, nil); err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (c *UserRecordAPI) GetByHash(recordHash string) ([]*UserRecord, error) {
 }
 
 // DeleteByID user should be authed
-func (c *UserRecordAPI) DeleteByID(recordID int) error {
+func (c *UserRecordAPI) DeleteByID(recordID int64) error {
 	if err := c.client.SendRequest(fmt.Sprintf("%s/user/records/%d", apiVersionEndpoint, recordID), "DELETE", nil, nil, nil, nil); err != nil {
 		return err
 	}

@@ -1,15 +1,15 @@
 package goyclients
 
 type City struct {
-	ID        int    `json:"id"`
-	CountryID int    `json:"country_id"`
+	ID        int64    `json:"id"`
+	CountryID int64    `json:"country_id"`
 	Tile      string `json:"title"`
 }
 
 type CityFilter struct {
-	ID        int `json:"id,omitempty"`
-	CountryID int `json:"country_id"`
-	CompanyID int `json:"company_id"`
+	ID        int64 `json:"id,omitempty"`
+	CountryID int64 `json:"country_id"`
+	CompanyID int64 `json:"company_id"`
 }
 
 func (c *YClients) Cities(filter *CityFilter) ([]*City, error) {

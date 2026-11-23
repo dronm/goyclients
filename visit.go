@@ -9,10 +9,10 @@ import (
 
 type VisitAPI struct {
 	client    *YClients
-	companyID int
+	companyID int64
 }
 
-func (c *YClients) NewVisitAPI(companyID int) *VisitAPI {
+func (c *YClients) NewVisitAPI(companyID int64) *VisitAPI {
 	return &VisitAPI{
 		client:    c,
 		companyID: companyID,
@@ -25,12 +25,12 @@ type Visit struct {
 	Datetime   APIDateTime `json:"datetime"`
 	Comment    int         `json:"comment"`
 	Records    []struct {
-		ID        int `json:"id"`
-		CompanyID int `json:"company_id"`
-		StaffID   int `json:"staff_id"`
+		ID        int64 `json:"id"`
+		CompanyID int64 `json:"company_id"`
+		StaffID   int64 `json:"staff_id"`
 
 		Services []struct {
-			ID           int    `json:"id"`
+			ID           int64    `json:"id"`
 			Title        string `json:"title"`
 			Amount       int    `json:"amount"`        // Количество заказанных услуг
 			SeanceLength int    `json:"seance_length"` // Длительность оказания услуги в секундах (только если задан фильтр по сотрудникуДлительность оказания услуги в секундах (только если задан фильтр по сотруднику))
@@ -40,7 +40,7 @@ type Visit struct {
 		GoodsTransactions []json.RawMessage `json:"goods_transactions"`
 
 		Staff struct {
-			ID             int     `json:"id"`
+			ID             int64     `json:"id"`
 			Name           string  `json:"name"`
 			Specialization string  `json:"specialization"`
 			Avatar         string  `json:"avatar"`
@@ -52,7 +52,7 @@ type Visit struct {
 		}
 
 		Client struct {
-			ID                 int    `json:"id"`                   // Идентификатор клиента
+			ID                 int64    `json:"id"`                   // Идентификатор клиента
 			Name               string `json:"name"`                 // Имя клиента
 			Surname            string `json:"surname"`              // Фамилия клиента
 			Patronymic         string `json:"patronymic"`           // Отчество клиента
@@ -91,7 +91,7 @@ type Visit struct {
 	} `json:"records"`
 }
 
-func (c *VisitAPI) GetByID(id int) (*Visit, error) {
+func (c *VisitAPI) GetByID(id int64) (*Visit, error) {
 	resp := &Visit{}
 	if err := c.client.SendRequest(fmt.Sprintf("%s/visits/%d", apiVersionEndpoint, id), "GET", nil, nil, &resp, nil); err != nil {
 		return nil, err

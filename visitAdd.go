@@ -114,17 +114,7 @@ func (c *RecordAPI) CreateWithOptions(
 	}
 
 	resp := make(CreatedRecords, 0)
-	// Keep the exported APIDate field for source compatibility, but serialize
-	// this endpoint's datetime as a full timestamp. APIDate is a date-only type
-	// and its pointer marshaler is not used when record is passed by value.
-	wire := struct {
-		CreateRecord
-		DateTime string `json:"datetime,omitempty"`
-	}{CreateRecord: record}
-	if at := time.Time(record.DateTime); !at.IsZero() {
-		wire.DateTime = at.Format(time.RFC3339)
-	}
-
+	wire := recordPayload(record, false)
 	if err := c.client.SendRequest(
 		fmt.Sprintf("%s/records/%d", apiVersionEndpoint, c.companyID),
 		"POST",
@@ -137,4 +127,23 @@ func (c *RecordAPI) CreateWithOptions(
 	}
 
 	return resp, nil
+}
+
+func recordPayload(record CreateRecord, explicitBusy bool) any {
+	// Keep the exported APIDate field for source compatibility, but serialize
+	// this endpoint's datetime as a full timestamp. APIDate is a date-only type
+	// and its pointer marshaler is not used when record is passed by value.
+	wire := struct {
+		CreateRecord
+		SaveIfBusy *bool  `json:"save_if_busy,omitempty"`
+		DateTime   string `json:"datetime,omitempty"`
+	}{CreateRecord: record}
+	if explicitBusy || record.SaveIfBusy {
+		wire.SaveIfBusy = &record.SaveIfBusy
+	}
+	if at := time.Time(record.DateTime); !at.IsZero() {
+		wire.DateTime = at.Format(time.RFC3339)
+	}
+
+	return wire
 }

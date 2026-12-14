@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -75,7 +77,7 @@ func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url
 	}
 
 	// Parse URL
-	u, err := url.Parse(APIEndpoint + cmdEndpoint)
+	u, err := url.Parse(c.endpoint() + cmdEndpoint)
 	if err != nil {
 		return fmt.Errorf("invalid base URL: %w", err)
 	}
@@ -171,4 +173,39 @@ func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url
 	}
 
 	return nil
+}
+
+// Keep the exported YClients layout compatible with existing struct literals.
+type originClient struct {
+	HTTPClient
+	origin string
+}
+
+func (c *YClients) endpoint() string {
+	if h, ok := c.HTTPClient.(*originClient); ok {
+		return h.origin
+	}
+	return APIEndpoint
+}
+
+// NewYClientsWithBaseURL accepts a trusted HTTPS origin without a path.
+func NewYClientsWithBaseURL(token string, client HTTPClient, origin string) (*YClients, error) {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(origin, "?#%") || (u.Path != "" && u.Path != "/") || strings.HasSuffix(u.Host, ":") {
+		return nil, errors.New("invalid YClients HTTPS origin")
+	}
+	if port := u.Port(); port != "" {
+		n, e := strconv.ParseUint(port, 10, 16)
+		if e != nil || n == 0 {
+			return nil, errors.New("invalid YClients port")
+		}
+	}
+	c := NewYClients(token, client)
+	if standard, ok := c.HTTPClient.(*http.Client); ok {
+		copy := *standard
+		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		c.HTTPClient = &copy
+	}
+	c.HTTPClient = &originClient{c.HTTPClient, "https://" + u.Host}
+	return c, nil
 }

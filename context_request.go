@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
+
 	"strings"
 )
 
@@ -76,6 +76,21 @@ func contextResponseFailure(mutating bool, message string, cause error) error {
 // operations. It never retries a request, never logs bodies or credentials, and
 // conservatively identifies ambiguous writes. Legacy SendRequest is unchanged.
 func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod string, urlParams url.Values, jsnParams, data, meta any) error {
+	return c.sendContext(ctx, cmdEndpoint, rMethod, urlParams, jsnParams, data, meta, requestMode{})
+}
+
+type requestMode struct {
+	online, readOnly, cancel bool
+	info                     *ResponseInfo
+}
+
+type ResponseInfo struct {
+	StatusCode int
+	RetryAfter string
+	Meta       json.RawMessage
+}
+
+func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string, urlParams url.Values, jsnParams, data, meta any, mode requestMode) error {
 	if ctx == nil {
 		return errors.New("YClients request context is required")
 	}
@@ -96,7 +111,7 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 		}
 		body = bytes.NewReader(encoded)
 	}
-	endpoint, err := url.Parse(strings.TrimRight(APIEndpoint, "/") + "/" + strings.TrimLeft(cmdEndpoint, "/"))
+	endpoint, err := url.Parse(strings.TrimRight(c.endpoint(), "/") + "/" + strings.TrimLeft(cmdEndpoint, "/"))
 	if err != nil || endpoint == nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || endpoint.Fragment != "" {
 		return errors.New("invalid YClients endpoint configuration")
 	}
@@ -114,7 +129,7 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", apiVersion)
 	auth := "Bearer " + c.PartnerToken
-	if cmdEndpoint != authEndpoint && c.User.UserToken != "" {
+	if !mode.online && cmdEndpoint != authEndpoint && c.User.UserToken != "" {
 		auth += ", User " + c.User.UserToken
 	}
 	request.Header.Set("Authorization", auth)
@@ -129,8 +144,12 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		client = &copy
 	}
-	mutating := rMethod != http.MethodGet && rMethod != http.MethodHead && rMethod != http.MethodOptions
+	mutating := !mode.readOnly && rMethod != http.MethodGet && rMethod != http.MethodHead && rMethod != http.MethodOptions
 	response, err := client.Do(request)
+	if mode.info != nil && response != nil {
+		mode.info.StatusCode = response.StatusCode
+		mode.info.RetryAfter = response.Header.Get("Retry-After")
+	}
 	if err != nil {
 		if response != nil && response.Body != nil {
 			_ = response.Body.Close()
@@ -150,20 +169,19 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 		cause := &APIError{StatusCode: response.StatusCode, Message: "server did not confirm the operation"}
 		return contextResponseFailure(mutating, "YClients server did not confirm the operation", cause)
 	}
+	if definiteClientError {
+		return &APIError{StatusCode: response.StatusCode, Message: "request rejected"}
+	}
+	if mode.cancel && response.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if mode.info != nil && mutating && response.StatusCode != 200 && response.StatusCode != 201 {
+		return contextResponseFailure(true, "unconfirmed YClients status", nil)
+	}
 	if response.Body == nil {
-		if definiteClientError {
-			return &APIError{StatusCode: response.StatusCode, Message: "request rejected"}
-		}
 		return contextResponseFailure(mutating, "YClients response body is missing", nil)
 	}
 	encoded, err := io.ReadAll(io.LimitReader(response.Body, maxContextResponseBytes+1))
-	if definiteClientError {
-		message := "request rejected"
-		if err == nil && int64(len(encoded)) <= maxContextResponseBytes {
-			message = c.contextAPIMessage(encoded)
-		}
-		return &APIError{StatusCode: response.StatusCode, Message: message}
-	}
 	if err != nil {
 		return contextResponseFailure(mutating, "cannot read YClients response", err)
 	}
@@ -186,7 +204,10 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 		if err = json.Unmarshal(envelope.Meta, &details); err != nil || details == nil {
 			return contextResponseFailure(mutating, "YClients rejection details are missing", err)
 		}
-		return &APIError{StatusCode: response.StatusCode, Message: c.contextAPIMessage(encoded)}
+		return &APIError{StatusCode: response.StatusCode, Message: "request rejected"}
+	}
+	if mode.info != nil {
+		mode.info.Meta = envelope.Meta
 	}
 	if data != nil {
 		if len(envelope.Data) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
@@ -205,29 +226,4 @@ func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod 
 		}
 	}
 	return nil
-}
-
-var contextMessageURL = regexp.MustCompile(`https?://[^\s]+`)
-
-func (c *YClients) contextAPIMessage(body []byte) string {
-	var envelope struct {
-		Meta struct {
-			Message string `json:"message"`
-		} `json:"meta"`
-	}
-	if err := json.Unmarshal(body, &envelope); err != nil || strings.TrimSpace(envelope.Meta.Message) == "" {
-		return "request rejected"
-	}
-	message := envelope.Meta.Message
-	for _, secret := range []string{c.PartnerToken, c.User.UserToken} {
-		if secret != "" {
-			message = strings.ReplaceAll(message, secret, "[redacted]")
-		}
-	}
-	message = contextMessageURL.ReplaceAllString(message, "[redacted URL]")
-	message = strings.Join(strings.Fields(message), " ")
-	if len(message) > 1024 {
-		message = message[:1024] + "..."
-	}
-	return message
 }

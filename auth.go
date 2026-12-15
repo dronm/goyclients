@@ -3,7 +3,7 @@ package goyclients
 var authEndpoint = apiVersionEndpoint + "/auth"
 
 type User struct {
-	ID               int64    `json:"id"`
+	ID               int64  `json:"id"`
 	UserToken        string `json:"user_token"`
 	Name             string `json:"name"`
 	Phone            string `json:"phone"`
@@ -20,6 +20,9 @@ type Auth struct {
 }
 
 func (c *YClients) Auth(auth *Auth) error {
+	if c.jwtStore() != nil {
+		return ErrAuthMode
+	}
 	c.User = User{}
 	if err := c.SendRequest(authEndpoint, "POST", nil, auth, &c.User, nil); err != nil {
 		return err

@@ -6,7 +6,9 @@ Checked against the [official Russian REST reference](https://developers.yclient
 
 Proposed AClinic pin after review and tagging, assuming the tag is available, is github.com/dronm/goyclients v0.10.0. The archive has no tag history. Until then use the reviewed commit. No release is part of this change.
 
-Keep existing constructors and payment calls. NewYClientsWithBaseURL accepts a trusted HTTPS origin, e.g. https://api.yclients.ru in the current reference. NewYClients keeps the original .com default. Supply a shared *http.Client with a timeout, set User.UserToken before concurrent use and keep HTTPClient and tokens fixed. The configured origin travels with the client wrapper. Custom Do implementations must disable redirects and write retries themselves. Never change package globals while serving requests.
+For [JWT authentication](jwt-authentication.md), use a partner JWT for public discovery and an application JWT with branch permissions for private calls. The P and U header examples below describe legacy authentication only.
+
+For legacy clients, keep existing constructors and payment calls. NewYClientsWithBaseURL accepts a trusted HTTPS origin, e.g. https://api.yclients.ru in the current reference. NewYClients keeps the original .com default. Supply a shared *http.Client with a timeout, set User.UserToken before concurrent use and keep HTTPClient and tokens fixed. The configured origin travels with the client wrapper. Custom Do implementations must disable redirects and write retries themselves. Never change package globals while serving requests.
 
 Use NewAvailabilityAPI(company) for online discovery and NewClientAPI / NewRecordAPI for authorized operations. See booking_example_test.go for an exact slot, availability check, confirmed write and separate recovery scan. The examples compile without running writes. New context calls always serialize save_if_busy (default false). Set reminder pointers to zero to disable reminders. Legacy omission rules are unchanged. Context errors now return generic rejection messages to avoid exposing provider text.
 

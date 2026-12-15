@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-func TestBookingWire(t *testing.T) {
+func TestBookingWire(t *testing.T) { testBookingWire(t, "") }
+
+func TestJWTBookingWire(t *testing.T) { testBookingWire(t, testJWT(time.Now().Add(time.Hour))) }
+
+func testBookingWire(t *testing.T, token string) {
 	ctx := t.Context()
 	at, _ := time.Parse(time.RFC3339, "2026-11-03T23:45:00+05:00")
 	ids := []int64{17, 18}
@@ -45,6 +49,9 @@ func TestBookingWire(t *testing.T) {
 				if strings.Contains(tc.request, " book_") {
 					auth = "Bearer p"
 				}
+				if token != "" {
+					auth = "Bearer " + token
+				}
 				if r.Method+" "+strings.TrimPrefix(r.URL.RequestURI(), "/api/v1/") != tc.request || !strings.HasPrefix(r.URL.Path, "/api/v1/") || r.Header.Get("Authorization") != auth || r.Header.Get("Accept") != apiVersion || r.Header.Get("Content-Type") != "application/json" {
 					t.Fatal("wrong request", r.URL)
 				}
@@ -64,7 +71,11 @@ func TestBookingWire(t *testing.T) {
 				}
 				return contextResponse(200, `{"success":true,"data":`+tc.data+`,"meta":`+meta+`}`), nil
 			}))
-			c.User.UserToken = "u"
+			if token == "" {
+				c.User.UserToken = "u"
+			} else {
+				c = jwtClient(t, token, c.HTTPClient)
+			}
 			a, cl, rec := c.NewAvailabilityAPI(7), c.NewClientAPI(7), c.NewRecordAPI(7)
 			var err error
 			switch tc.name {

@@ -4,21 +4,21 @@ package goyclients
 // https://developers.yclients.com/ru/#section/SDK
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 var (
 	APIEndpoint = "https://api.yclients.com" ///api/v1
-	IsDebug     bool
+	// Deprecated: request logging is disabled to protect credentials.
+	IsDebug bool
 )
 
 const (
@@ -63,122 +63,14 @@ func NewYClients(partnerToken string, httpClient HTTPClient) *YClients {
 }
 
 func (c *YClients) SendRequest(cmdEndpoint string, rMethod string, urlParams url.Values, jsnParams, data, meta any) error {
-	var reqBody io.Reader
-	if jsnParams != nil {
-		paramB, err := json.Marshal(jsnParams)
-		if err != nil {
-			return err
-		}
-		reqBody = bytes.NewBuffer(paramB)
-
-		if IsDebug {
-			fmt.Println("[DEBUG] requestBody:", string(paramB))
-		}
-	}
-
-	// Parse URL
-	u, err := url.Parse(c.endpoint() + cmdEndpoint)
-	if err != nil {
-		return fmt.Errorf("invalid base URL: %w", err)
-	}
-
-	// Merge with existing query parameters if any
-	if urlParams != nil {
-		query := u.Query()
-		// Add all parameters from urlParams
-		for key, values := range urlParams {
-			for _, value := range values {
-				query.Add(key, value)
-			}
-		}
-		u.RawQuery = query.Encode()
-	}
-
-	if IsDebug {
-		fmt.Println("[DEBUG] method:", rMethod)
-		fmt.Println("[DEBUG] URL:", u.String())
-	}
-
-	req, err := http.NewRequest(rMethod, u.String(), reqBody)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	auth := fmt.Sprintf("Bearer %s", c.PartnerToken)
-	if cmdEndpoint != authEndpoint && c.User.UserToken != "" {
-		auth += fmt.Sprintf(", User %s", c.User.UserToken)
-		if IsDebug {
-			fmt.Println("[DEBUG] added user token to query")
-		}
-	}
-
-	// if IsDebug {
-	// 	fmt.Println("[DEBUG] auth:", auth)
-	// }
-
-	req.Header.Set("Authorization", auth)
-	req.Header.Set("Accept", apiVersion)
-
-	if c.HTTPClient == nil {
-		return errors.New("HTTP client is not initialized")
-	}
-
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return err
-	}
-
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-
-	// if IsDebug {
-	// 	fmt.Println("[DEBUG] http response:", string(body))
-	// }
-
-	r := Response{}
-	if err := json.Unmarshal(body, &r); err != nil {
-		return err
-	}
-	if !r.Success {
-		switch resp.StatusCode {
-		case http.StatusUnauthorized:
-			return ErrUnauthorized
-		case http.StatusForbidden:
-			return ErrForbidden
-		}
-
-		rErr := RespError{}
-		if err := json.Unmarshal(r.Meta, &rErr); err != nil {
-			return err
-		}
-		if rErr.Message != "" {
-			return fmt.Errorf("%s, status:%d", rErr.Message, resp.StatusCode)
-		}
-		return fmt.Errorf("unknown error, http: %d", resp.StatusCode)
-	}
-
-	if data != nil {
-		if err := json.Unmarshal(r.Data, data); err != nil {
-			return err
-		}
-	}
-	if meta != nil {
-		if err := json.Unmarshal(r.Meta, meta); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return c.sendContext(context.Background(), cmdEndpoint, rMethod, urlParams, jsnParams, data, meta, requestMode{classic: true})
 }
 
 // Keep the exported YClients layout compatible with existing struct literals.
 type originClient struct {
 	HTTPClient
 	origin string
+	jwt    *atomic.Pointer[jwtCredential]
 }
 
 func (c *YClients) endpoint() string {
@@ -206,6 +98,6 @@ func NewYClientsWithBaseURL(token string, client HTTPClient, origin string) (*YC
 		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		c.HTTPClient = &copy
 	}
-	c.HTTPClient = &originClient{c.HTTPClient, "https://" + u.Host}
+	c.HTTPClient = &originClient{HTTPClient: c.HTTPClient, origin: "https://" + u.Host}
 	return c, nil
 }

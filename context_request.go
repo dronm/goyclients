@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-
 	"strings"
 )
 
@@ -31,7 +30,8 @@ func (e *APIError) Error() string {
 
 func (e *APIError) Is(target error) bool {
 	return e != nil && (e.StatusCode == http.StatusUnauthorized && target == ErrUnauthorized ||
-		e.StatusCode == http.StatusForbidden && target == ErrForbidden)
+		e.StatusCode == http.StatusForbidden && target == ErrForbidden ||
+		e.StatusCode == http.StatusTooManyRequests && target == ErrRateLimited)
 }
 
 // OutcomeUnknownError means a mutating request may have reached YClients. It is
@@ -74,13 +74,14 @@ func contextResponseFailure(mutating bool, message string, cause error) error {
 
 // SendRequestContext is the additive, cancellable transport for financial
 // operations. It never retries a request, never logs bodies or credentials, and
-// conservatively identifies ambiguous writes. Legacy SendRequest is unchanged.
+// conservatively identifies ambiguous writes.
 func (c *YClients) SendRequestContext(ctx context.Context, cmdEndpoint, rMethod string, urlParams url.Values, jsnParams, data, meta any) error {
 	return c.sendContext(ctx, cmdEndpoint, rMethod, urlParams, jsnParams, data, meta, requestMode{})
 }
 
 type requestMode struct {
 	online, readOnly, cancel bool
+	classic                  bool // SendRequest permits large responses and explicit null data.
 	info                     *ResponseInfo
 }
 
@@ -99,9 +100,6 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 	}
 	if c == nil || c.HTTPClient == nil {
 		return errors.New("YClients HTTP client is not initialized")
-	}
-	if strings.ContainsAny(c.PartnerToken+c.User.UserToken, "\r\n") {
-		return errors.New("invalid YClients authentication configuration")
 	}
 	var body io.Reader
 	if jsnParams != nil {
@@ -128,11 +126,9 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", apiVersion)
-	auth := "Bearer " + c.PartnerToken
-	if !mode.online && cmdEndpoint != authEndpoint && c.User.UserToken != "" {
-		auth += ", User " + c.User.UserToken
+	if err := c.authorize(request, mode.online); err != nil {
+		return err
 	}
-	request.Header.Set("Authorization", auth)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -170,7 +166,25 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 		return contextResponseFailure(mutating, "YClients server did not confirm the operation", cause)
 	}
 	if definiteClientError {
-		return &APIError{StatusCode: response.StatusCode, Message: "request rejected"}
+		// Preserve direct sentinel comparisons in existing SendRequest clients.
+		if mode.classic && c.jwtStore() == nil {
+			switch response.StatusCode {
+			case http.StatusUnauthorized:
+				return ErrUnauthorized
+			case http.StatusForbidden:
+				return ErrForbidden
+			}
+		}
+		rejection := &APIError{StatusCode: response.StatusCode, Message: "request rejected"}
+		if c.jwtStore() != nil {
+			switch {
+			case response.StatusCode == http.StatusUnauthorized && bearerError(response.Header, "invalid_token"):
+				return errors.Join(ErrInvalidToken, rejection)
+			case response.StatusCode == http.StatusForbidden && bearerError(response.Header, "insufficient_scope"):
+				return errors.Join(ErrInsufficientScope, rejection)
+			}
+		}
+		return rejection
 	}
 	if mode.cancel && response.StatusCode == http.StatusNoContent {
 		return nil
@@ -181,11 +195,15 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 	if response.Body == nil {
 		return contextResponseFailure(mutating, "YClients response body is missing", nil)
 	}
-	encoded, err := io.ReadAll(io.LimitReader(response.Body, maxContextResponseBytes+1))
+	var reader io.Reader = response.Body
+	if !mode.classic {
+		reader = io.LimitReader(reader, maxContextResponseBytes+1)
+	}
+	encoded, err := io.ReadAll(reader)
 	if err != nil {
 		return contextResponseFailure(mutating, "cannot read YClients response", err)
 	}
-	if int64(len(encoded)) > maxContextResponseBytes {
+	if !mode.classic && int64(len(encoded)) > maxContextResponseBytes {
 		return contextResponseFailure(mutating, "YClients response exceeds the supported size", nil)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -210,7 +228,7 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 		mode.info.Meta = envelope.Meta
 	}
 	if data != nil {
-		if len(envelope.Data) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
+		if len(envelope.Data) == 0 || !mode.classic && bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
 			return contextResponseFailure(mutating, "YClients response data is missing", nil)
 		}
 		if err = json.Unmarshal(envelope.Data, data); err != nil {
@@ -218,7 +236,7 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 		}
 	}
 	if meta != nil {
-		if len(envelope.Meta) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Meta), []byte("null")) {
+		if len(envelope.Meta) == 0 || !mode.classic && bytes.Equal(bytes.TrimSpace(envelope.Meta), []byte("null")) {
 			return contextResponseFailure(mutating, "YClients response metadata is missing", nil)
 		}
 		if err = json.Unmarshal(envelope.Meta, meta); err != nil {
@@ -226,4 +244,21 @@ func (c *YClients) sendContext(ctx context.Context, cmdEndpoint, rMethod string,
 		}
 	}
 	return nil
+}
+
+// Only classify an explicit RFC 6750 challenge. A bare 401 is ambiguous.
+func bearerError(header http.Header, code string) bool {
+	for _, challenge := range header.Values("WWW-Authenticate") {
+		scheme, params, ok := strings.Cut(challenge, " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			continue
+		}
+		for _, param := range strings.Split(params, ",") {
+			key, value, _ := strings.Cut(param, "=")
+			if strings.EqualFold(strings.TrimSpace(key), "error") && (strings.TrimSpace(value) == `"`+code+`"` || strings.TrimSpace(value) == code) {
+				return true
+			}
+		}
+	}
+	return false
 }

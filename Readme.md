@@ -2,6 +2,23 @@
 
 Go client for the [YCLIENTS API](https://developers.yclients.com/ru/).
 
+## Authentication
+
+YClients schedules the legacy partner token cutoff for January 25, 2027.
+Use an application JWT for private branch operations and a partner JWT for
+public methods. Pass the raw token. Skip login and leave User.UserToken empty.
+
+```go
+client, err := goyclients.NewYClientsWithJWT(applicationJWT, httpClient)
+if err != nil {
+	return err
+}
+```
+
+JWT clients use `https://partner-api.yclients.ru`. The existing constructors
+and Auth remain available. See the [JWT migration guide](docs/jwt-authentication.md)
+for grants, expiration monitoring, safe replacement with SetJWT and live checks.
+
 ## Payments
 
 Use `NewSaleAPI(companyID).PayContext` to record an externally confirmed payment
@@ -33,6 +50,7 @@ See [payment workflow and appointment decisions](docs/payments.md).
 ## Verification
 
 ```sh
+go test ./...
 go test -race ./...
 go vet ./...
 ```

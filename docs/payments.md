@@ -29,7 +29,7 @@ sale API with that frozen reference.
 
 Use a separate company-scoped YCLIENTS cashless-account setting. The bank's
 account identifier in Pronogti `payment_profiles.account_id` is a different value.
-The API requires partner and user authorization with appropriate finance rights.
+Use an [application JWT](jwt-authentication.md) with finance rights for this branch. Legacy clients require partner and user authorization.
 
 ## Choosing the sale target
 
@@ -87,8 +87,7 @@ deciding whether another write is needed. Amount equality alone cannot identify
 your transaction when other staff or integrations can write to the same sale.
 
 `APIError` exposes the status of an explicit rejection and supports
-`errors.Is(err, goyclients.ErrUnauthorized)` and `ErrForbidden`. Existing
-`SendRequest` behavior is retained; the additive `SendRequestContext` supplies
+`errors.Is(err, goyclients.ErrUnauthorized)` and `ErrForbidden`. The shared transport suppresses raw error messages. `SendRequestContext` supplies
 cancellation, bounded responses and uncertainty handling for the new APIs.
 
 Deleting a YCLIENTS payment entry is not a bank refund. Loyalty, refunds and

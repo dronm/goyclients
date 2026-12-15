@@ -17,7 +17,7 @@ type Result[T any] struct {
 }
 
 func call[T any](ctx context.Context, c *YClients, company int64, mode requestMode, method, path string, q url.Values, body any) (r Result[T], err error) {
-	if company <= 0 || c == nil || (!mode.online && c.User.UserToken == "") {
+	if company <= 0 || c == nil || (!mode.online && c.jwtStore() == nil && c.User.UserToken == "") {
 		return r, errors.New("company and appropriate YClients authorization required")
 	}
 	mode.info = &r.ResponseInfo
